@@ -1,0 +1,186 @@
+import React from "react";
+import { Button } from "./Button";
+import { ProductCard } from "./ProductCard";
+import { ProductFormDialog } from "./ProductFormDialog";
+import { ProductDetailsDialog } from "./ProductDetailsDialog";
+import { DeleteProductDialog } from "./DeleteProductDialog";
+import { Plus, Search } from "lucide-react";
+import { api } from "../api/products";
+import type { Product } from "../api/products";
+
+export const ProductList: React.FC = () => {
+  const [products, setProducts] = React.useState<Product[]>([]);
+  const [isLoading, setIsLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    loadProducts();
+  }, []);
+
+  const loadProducts = async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      const data = await api.products.getAll();
+      setProducts(data);
+    } catch (err) {
+      setError("Failed to load products. Please try again.");
+      console.error("Error loading products:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [selectedProduct, setSelectedProduct] = React.useState<Product | null>(
+    null
+  );
+  const [isAddDialogOpen, setIsAddDialogOpen] = React.useState(false);
+  const [isEditDialogOpen, setIsEditDialogOpen] = React.useState(false);
+  const [isDetailsDialogOpen, setIsDetailsDialogOpen] = React.useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false);
+
+  const handleAddProduct = async (data: Omit<Product, "id">) => {
+    try {
+      await api.products.create(data);
+      await loadProducts();
+      setIsAddDialogOpen(false);
+    } catch (err) {
+      console.error("Error adding product:", err);
+      // You could add error handling UI here
+    }
+  };
+
+  const handleEditProduct = async (data: Omit<Product, "id">) => {
+    if (!selectedProduct) return;
+    try {
+      await api.products.update(selectedProduct.id, data);
+      await loadProducts();
+      setIsEditDialogOpen(false);
+    } catch (err) {
+      console.error("Error updating product:", err);
+      // You could add error handling UI here
+    }
+  };
+
+  const handleDeleteProduct = async () => {
+    if (!selectedProduct) return;
+    try {
+      await api.products.delete(selectedProduct.id);
+      await loadProducts();
+      setIsDeleteDialogOpen(false);
+    } catch (err) {
+      console.error("Error deleting product:", err);
+      // You could add error handling UI here
+    }
+  };
+
+  const filteredProducts = products.filter(
+    (product) =>
+      product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      product.description.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-8">
+      <h1 className="text-[13.2px] mb-8">Product Management</h1>
+
+      <div className="flex gap-4 mb-6">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-500" />
+          <input
+            type="text"
+            placeholder="Search products..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-10 pr-4 py-2 bg-[#F3F3F5] rounded-sm text-sm"
+          />
+        </div>
+
+        <Button onClick={() => setIsAddDialogOpen(true)} className="gap-2">
+          Add Product
+          <Plus className="w-4 h-4" />
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        {isLoading ? (
+          <div className="col-span-full text-center py-8 text-muted">
+            Loading products...
+          </div>
+        ) : error ? (
+          <div className="col-span-full text-center py-8 text-danger">
+            {error}
+          </div>
+        ) : filteredProducts.length === 0 ? (
+          <div className="col-span-full text-center py-8 text-muted">
+            No products found.
+          </div>
+        ) : (
+          filteredProducts.map((product) => (
+            <ProductCard
+              key={product.id}
+              {...product}
+              onView={() => {
+                setSelectedProduct(product);
+                setIsDetailsDialogOpen(true);
+              }}
+              onEdit={() => {
+                setSelectedProduct(product);
+                setIsEditDialogOpen(true);
+              }}
+              onDelete={() => {
+                setSelectedProduct(product);
+                setIsDeleteDialogOpen(true);
+              }}
+            />
+          ))
+        )}
+      </div>
+
+      <ProductFormDialog
+        open={isAddDialogOpen}
+        onClose={() => {
+          setIsAddDialogOpen(false);
+          setSelectedProduct(null);
+        }}
+        onSubmit={handleAddProduct}
+        mode="add"
+      />
+
+      {selectedProduct && (
+        <>
+          <ProductFormDialog
+            open={isEditDialogOpen}
+            onClose={() => {
+              setIsEditDialogOpen(false);
+              setSelectedProduct(null);
+            }}
+            onSubmit={handleEditProduct}
+            initialData={selectedProduct}
+            mode="edit"
+          />
+
+          <ProductDetailsDialog
+            open={isDetailsDialogOpen}
+            onClose={() => {
+              setIsDetailsDialogOpen(false);
+              setSelectedProduct(null);
+            }}
+            product={selectedProduct}
+          />
+
+          <DeleteProductDialog
+            open={isDeleteDialogOpen}
+            onClose={() => {
+              setIsDeleteDialogOpen(false);
+              setSelectedProduct(null);
+            }}
+            onConfirm={handleDeleteProduct}
+            productName={selectedProduct.name}
+          />
+        </>
+      )}
+    </div>
+  );
+};
