@@ -1,0 +1,195 @@
+import React from "react";
+import { Button } from "./Button";
+import { ProductCard } from "./ProductCard";
+import { ProductFormDialog } from "./ProductFormDialog";
+import { ProductDetailsDialog } from "./ProductDetailsDialog";
+import { DeleteProductDialog } from "./DeleteProductDialog";
+import { Plus, Search } from "lucide-react";
+import { api } from "../api/products";
+import type { Product } from "../api/products";
+import { CartComponent } from "./CartComponent";
+import { addToCart, createCart } from "../api/cart";
+
+export const ProductList: React.FC = () => {
+  const [products, setProducts] = React.useState<Product[]>([]);
+  const [isLoading, setIsLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  const [cartId, setCartId] = React.useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [selectedProduct, setSelectedProduct] = React.useState<Product | null>(null);
+  const [isAddDialogOpen, setIsAddDialogOpen] = React.useState(false);
+  const [isEditDialogOpen, setIsEditDialogOpen] = React.useState(false);
+  const [isDetailsDialogOpen, setIsDetailsDialogOpen] = React.useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    loadProducts();
+    initializeCart();
+  }, []);
+
+  const initializeCart = async () => {
+    try {
+      const cart = await createCart();
+      setCartId(cart.id);
+    } catch (err) {
+      console.error("Error creating cart:", err);
+    }
+  };
+
+  const loadProducts = async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      const data = await api.products.getAll();
+      setProducts(data);
+    } catch (err) {
+      setError("Failed to load products. Please try again.");
+      console.error("Error loading products:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleAddProduct = async (data: Omit<Product, "id">) => {
+    try {
+      await api.products.create(data);
+      await loadProducts();
+      setIsAddDialogOpen(false);
+    } catch (err) {
+      console.error("Error adding product:", err);
+    }
+  };
+
+  const handleEditProduct = async (id: number, data: Omit<Product, "id">) => {
+    try {
+      await api.products.update(id, data);
+      await loadProducts();
+      setIsEditDialogOpen(false);
+      setSelectedProduct(null);
+    } catch (err) {
+      console.error("Error editing product:", err);
+    }
+  };
+
+  const handleDeleteProduct = async (id: number) => {
+    try {
+      await api.products.delete(id);
+      await loadProducts();
+      setIsDeleteDialogOpen(false);
+      setSelectedProduct(null);
+    } catch (err) {
+      console.error("Error deleting product:", err);
+    }
+  };
+
+  const handleAddToCart = async (productId: number) => {
+    if (!cartId) return;
+
+    try {
+      await addToCart(cartId, productId);
+      await loadProducts(); // Refresh products to update stock
+    } catch (err) {
+      console.error("Error adding to cart:", err);
+    }
+  };
+
+  const filteredProducts = products.filter((product) =>
+    product.name.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  return (
+    <div className="container mx-auto p-4 max-w-4xl">
+      <div className="mb-6">
+        <div className="flex justify-between items-center mb-4">
+          <h1 className="text-2xl font-semibold">Products</h1>
+          <Button onClick={() => setIsAddDialogOpen(true)}>
+            <Plus className="w-4 h-4 mr-2" />
+            Add Product
+          </Button>
+        </div>
+
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+          <input
+            type="text"
+            placeholder="Search products..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-10 pr-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+      </div>
+
+      {cartId && <CartComponent cartId={cartId} onCartUpdate={loadProducts} />}
+
+      {error && (
+        <div className="bg-red-50 text-red-500 p-4 rounded-md mb-6">{error}</div>
+      )}
+
+      {isLoading ? (
+        <div className="text-center py-8">Loading products...</div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filteredProducts.map((product) => (
+            <ProductCard
+              key={product.id}
+              {...product}
+              onView={() => {
+                setSelectedProduct(product);
+                setIsDetailsDialogOpen(true);
+              }}
+              onEdit={() => {
+                setSelectedProduct(product);
+                setIsEditDialogOpen(true);
+              }}
+              onDelete={() => {
+                setSelectedProduct(product);
+                setIsDeleteDialogOpen(true);
+              }}
+              onAddToCart={handleAddToCart}
+            />
+          ))}
+        </div>
+      )}
+
+      {isAddDialogOpen && (
+        <ProductFormDialog
+          onClose={() => setIsAddDialogOpen(false)}
+          onSubmit={handleAddProduct}
+        />
+      )}
+
+      {isEditDialogOpen && selectedProduct && (
+        <ProductFormDialog
+          product={selectedProduct}
+          onClose={() => {
+            setIsEditDialogOpen(false);
+            setSelectedProduct(null);
+          }}
+          onSubmit={(data) => handleEditProduct(selectedProduct.id, data)}
+        />
+      )}
+
+      {isDetailsDialogOpen && selectedProduct && (
+        <ProductDetailsDialog
+          product={selectedProduct}
+          onClose={() => {
+            setIsDetailsDialogOpen(false);
+            setSelectedProduct(null);
+          }}
+        />
+      )}
+
+      {isDeleteDialogOpen && selectedProduct && (
+        <DeleteProductDialog
+          product={selectedProduct}
+          onClose={() => {
+            setIsDeleteDialogOpen(false);
+            setSelectedProduct(null);
+          }}
+          onConfirm={() => handleDeleteProduct(selectedProduct.id)}
+        />
+      )}
+    </div>
+  );
+};

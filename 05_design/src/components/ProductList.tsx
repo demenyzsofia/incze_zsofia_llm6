@@ -7,14 +7,35 @@ import { DeleteProductDialog } from "./DeleteProductDialog";
 import { Plus, Search } from "lucide-react";
 import { api } from "../api/products";
 import type { Product } from "../api/products";
+import { addToCart, createCart } from "../api/cart";
+import { CartComponent } from "./CartComponent";
 
 export const ProductList: React.FC = () => {
   const [products, setProducts] = React.useState<Product[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [cartId, setCartId] = React.useState<number | null>(null);
 
   React.useEffect(() => {
-    loadProducts();
+    const init = async () => {
+      try {
+        // Először inicializáljuk a kosarat
+        const cart = await createCart();
+        if (!cart || !cart.id) {
+          throw new Error("Failed to create cart - invalid response");
+        }
+        console.log("Cart created successfully:", cart);
+        setCartId(cart.id);
+
+        // Ha a kosár sikeresen létrejött, betöltjük a termékeket
+        await loadProducts();
+      } catch (err) {
+        console.error("Error during initialization:", err);
+        setTimeout(init, 1000); // Újrapróbálkozás 1 másodperc múlva
+      }
+    };
+
+    init();
   }, []);
 
   const loadProducts = async () => {
@@ -65,13 +86,52 @@ export const ProductList: React.FC = () => {
 
   const handleDeleteProduct = async () => {
     if (!selectedProduct) return;
+
     try {
       await api.products.delete(selectedProduct.id);
       await loadProducts();
       setIsDeleteDialogOpen(false);
+      setSelectedProduct(null);
     } catch (err) {
       console.error("Error deleting product:", err);
-      // You could add error handling UI here
+    }
+  };
+
+  const handleAddToCart = async (productId: number) => {
+    if (!cartId) {
+      try {
+        console.log("Cart not initialized, attempting to create...");
+        const cart = await createCart();
+        if (!cart || !cart.id) {
+          throw new Error("Failed to create cart - invalid response");
+        }
+        console.log("Cart created successfully:", cart);
+        setCartId(cart.id);
+
+        // Most, hogy van kosár ID, próbáljuk meg hozzáadni a terméket
+        await addToCart(cart.id, productId);
+        await loadProducts(); // Refresh products to update stock
+      } catch (err) {
+        console.error("Error initializing cart and adding product:", err);
+        alert("Failed to initialize cart. Please try again.");
+        return;
+      }
+    } else {
+      try {
+        await addToCart(cartId, productId);
+        await loadProducts(); // Refresh products to update stock
+      } catch (err) {
+        console.error("Error adding to cart:", err);
+        if (err instanceof Error && err.message.includes("Cart not found")) {
+          // Ha a kosár nem található, próbáljuk meg újra létrehozni
+          setCartId(null);
+          handleAddToCart(productId);
+        } else {
+          alert(
+            err instanceof Error ? err.message : "Failed to add item to cart"
+          );
+        }
+      }
     }
   };
 
@@ -83,6 +143,7 @@ export const ProductList: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8">
+      {cartId && <CartComponent cartId={cartId} onCartUpdate={loadProducts} />}
       <h1 className="text-[13.2px] mb-8">Product Management</h1>
 
       <div className="flex gap-4 mb-6">
@@ -133,6 +194,7 @@ export const ProductList: React.FC = () => {
                 setSelectedProduct(product);
                 setIsDeleteDialogOpen(true);
               }}
+              onAddToCart={() => handleAddToCart(product.id)}
             />
           ))
         )}
