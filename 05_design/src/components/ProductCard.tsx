@@ -1,5 +1,5 @@
 import React from "react";
-import { Eye, Pencil, Trash2 } from "lucide-react";
+import { Eye, Pencil, Trash2, Plus } from "lucide-react";
 import { Button } from "./Button";
 
 interface ProductCardProps {
@@ -11,6 +11,7 @@ interface ProductCardProps {
   onView: (id: number) => void;
   onEdit: (id: number) => void;
   onDelete: (id: number) => void;
+  onAddToCart: (id: number) => void;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
@@ -22,6 +23,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   onView,
   onEdit,
   onDelete,
+  onAddToCart,
 }) => {
   return (
     <div className="bg-card border border-border rounded-lg p-4 space-y-4">
@@ -36,7 +38,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </span>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 flex-wrap">
         <Button
           variant="outline"
           onClick={() => onView(id)}
@@ -57,6 +59,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
         <Button variant="danger" onClick={() => onDelete(id)} className="!p-2">
           <Trash2 className="w-3.5 h-3.5" />
+        </Button>
+
+        <Button
+          variant="default"
+          onClick={() => onAddToCart(id)}
+          className="!p-2 bg-green-600 hover:bg-green-700 ml-auto"
+          disabled={stock <= 0}
+          title={stock <= 0 ? "Out of stock" : "Add to cart"}
+        >
+          <Plus className="w-3.5 h-3.5 text-white" />
         </Button>
       </div>
     </div>
